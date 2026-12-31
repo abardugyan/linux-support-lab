@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-export PATH="$(pg_config --bindir 2>/dev/null || echo /usr/lib/postgresql/14/bin):$PATH"
+if ! command -v initdb >/dev/null; then
+    export PATH="$(pg_config --bindir):$PATH"
+fi
 for tool in initdb pg_ctl psql pg_isready python3 curl; do
     command -v "$tool" >/dev/null || { echo "Missing: $tool"; exit 1; }
 done
@@ -94,7 +96,7 @@ case "${1:-demo}" in
     demo) exercise ;;
     shell)
         echo "$base | $PGHOST"
-        echo 'status | api-down | api-up | db-down | db-up | deny | allow | logs | quit'
+        echo 'status | api-down | api-up | db-down | db-up | deny | allow | sql | logs | quit'
         while read -rp 'lab> ' action; do
             case "$action" in
                 status) diagnose ;;
@@ -104,6 +106,7 @@ case "${1:-demo}" in
                 db-up) [[ -f db/postmaster.pid ]] || start_db ;;
                 deny) chmod 000 queue.sql ;;
                 allow) chmod 600 queue.sql ;;
+                sql) psql -X -c "SELECT priority, count(*) FROM tickets WHERE status='open' GROUP BY priority ORDER BY priority" || true ;;
                 logs) tail -n 8 api.log postgres.log ;;
                 quit) break ;;
                 *) echo 'Unknown action' ;;
